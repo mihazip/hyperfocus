@@ -1,6 +1,6 @@
 {
   "name": "taximeter",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "One line above the prompt: what the session costs, a weather forecast of the context window, and the 5-hour, weekly and spend limits of the account. The cost also works on OpenRouter.",
   "author": {
     "name": "mihazip",

@@ -161,3 +161,18 @@ test('parsePrices reads the OpenRouter body and skips bad or variable prices', (
   expect(parsePrices(null)).toEqual([])
   expect(parsePrices({ data: 'x' })).toEqual([])
 })
+
+test('with an auto-compact point the percent and the tokens are of that point', () => {
+  const readings = [{ tokens: 124_700, window: 1_000_000, percent: 12 }]
+
+  expect(text(line(readings, [], 60, undefined, 167_000))).toBe('☇  Storm  75% to compact  124.7k / 167k')
+  expect(text(line(readings, [], 60))).toBe('☀  Clear  12% of context  124.7k / 1M')
+})
+
+test('past the auto-compact point the forecast stays at Compact soon and the percent is real', () => {
+  const readings = [{ tokens: 200_000, window: 1_000_000, percent: 20 }]
+  const parts = line(readings, [], 60, undefined, 160_000)
+
+  expect(text(parts)).toBe('↯  Compact soon  125% to compact  200k / 160k')
+  expect(parts[0]?.text).toContain('Compact soon')
+})

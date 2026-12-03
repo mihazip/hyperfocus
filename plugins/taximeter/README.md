@@ -29,8 +29,11 @@ If you use `usage-weather` (the old name of this mod), remove it first:
 - The cost: the estimated cost of the session in US dollars, first on the line.
   The `≈` sign means an estimate. A `?` after the amount means that part of the
   cost has no known price. See "The cost" below.
-- The forecast: an icon and a word for the fill of the context window, the
-  percentage, and the tokens used of the window.
+- The forecast: an icon and a word, the percentage, and the tokens used. When
+  auto-compact is on, the percentage shows how far the context is to the
+  auto-compact point (`15% to compact`), and the tokens show as `124.7k / 167k`
+  (used / auto-compact point). When auto-compact is off, the percentage is of
+  the full window (`12% of context`) and the tokens show as used / window.
 - The limits: one entry for each rate-limit window that the last API response
   reported. `5h` is the 5-hour window, `week` is the 7-day window, and `spend`
   is the spend limit of a Claude gateway. A different window shows under its
@@ -38,13 +41,16 @@ If you use `usage-weather` (the old name of this mod), remove it first:
 - The chart: the last 12 context readings as block characters, and the change
   of the last turn.
 
-| Context used | Forecast |
+| Percentage | Forecast |
 | --- | --- |
 | below 25% | ☀ Clear |
 | 25 to 49% | ☁ Cloudy |
 | 50 to 74% | ☂ Showers |
 | 75 to 89% | ☇ Storm |
 | 90% or more | ↯ Compact soon |
+
+Above 100% the forecast stays at Compact soon, and the line shows the real
+percentage.
 
 A limit is green below 50%, yellow from 50%, and red from 80%.
 
@@ -88,8 +94,10 @@ total starts again from zero after `/clear`.
 - The line shows no cost until the first response has a price.
 - The band is one shared slot. Disable `token-weather` and other mods that draw
   the band above the prompt.
-- The context percentage is of the full window. The notice of Claude Code counts
-  to the auto-compact point, which is lower.
+- The mod reads the auto-compact point from a local estimate of the engine
+  (`$.session.usage` with `breakdown: 'summary'`). It sends no request. If the
+  estimate is not available, the mod shows the percentage of the full window.
+  The point updates when the context changes.
 
 ## Credits
 
