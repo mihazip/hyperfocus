@@ -1,7 +1,7 @@
 {
-  "name": "usage-weather",
-  "version": "0.1.0",
-  "description": "One line above the prompt: a weather forecast of the context window, and the 5-hour, weekly and spend limits of the account.",
+  "name": "taximeter",
+  "version": "0.2.0",
+  "description": "One line above the prompt: what the session costs, a weather forecast of the context window, and the 5-hour, weekly and spend limits of the account. The cost also works on OpenRouter.",
   "author": {
     "name": "mihazip",
     "url": "https://github.com/mihazip"
@@ -12,7 +12,9 @@
   "keywords": [
     "mod",
     "band",
+    "cost",
     "usage",
+    "openrouter",
     "rate-limit",
     "context"
   ],
