@@ -12,7 +12,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Limit, Price, Reading, Spent, StepUsage } from '../types'
+import type { Compact, Limit, Price, Reading, Spent, StepUsage } from '../types'
 
 const MODELS_URL = 'https://openrouter.ai/api/v1/models'
 const FETCH_TIMEOUT_MS = 15_000
@@ -58,6 +58,7 @@ const isOpenRouter = atom({ plugin: 'taximeter', key: 'isOpenRouter' } as const,
 const prices = atom({ plugin: 'taximeter', key: 'prices' } as const, [] as Price[])
 const spent = atom({ plugin: 'taximeter', key: 'spent' } as const, { usd: 0, hasUnknown: false } as Spent)
 const pending = atom({ plugin: 'taximeter', key: 'pending' } as const, [] as StepUsage[])
+const compact = atom({ plugin: 'taximeter', key: 'compact' } as const, null as Compact | null)
 
 // True while a price fetch runs, so two steps do not start two fetches.
 let isLoading = false
@@ -73,6 +74,7 @@ export const register: Register = on => {
   on('session.measure', async ($, e, next) => {
     if (e.changed.includes('context')) {
       await update($, readings, list => addReading(list, e.context))
+      await learnCompact($)
     }
     await update($, limits, () => e.rateLimits.map(toLimit))
     const engineCost = e.cost
@@ -100,6 +102,7 @@ export const register: Register = on => {
     const windows = await read($, limits)
     const shown = (await read($, isOpenRouter)) ? await read($, spent) : await read($, cost)
     const total = toCost(shown)
+    const point = (await read($, compact))?.threshold
 
     if (e.props.hasSurvey || (list.length === 0 && windows.length === 0 && total === undefined)) {
       return next(e)
@@ -109,7 +112,7 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="row" paddingX={1}>
-        {line(list, windows, e.props.bodyColumns ?? 80, total).map((part, index) => (
+        {line(list, windows, e.props.bodyColumns ?? 80, total, point).map((part, index) => (
           <Text key={String(index)} color={part.color} bold={part.isBold === true}>
             {part.text}
           </Text>
@@ -137,7 +140,24 @@ async function takeFirstReading($: EngineInterface): Promise<void> {
   } catch {
     // No reading now. The first session.measure brings one.
   }
+  await learnCompact($)
   await detectOpenRouter($)
+}
+
+// The auto-compact point. 'summary' estimates locally and sends no request. A failure keeps the old value.
+async function learnCompact($: EngineInterface): Promise<void> {
+  try {
+    const usage = await $.session.usage({ breakdown: 'summary' })
+    const breakdown = usage.context.breakdown
+    if (breakdown === undefined) {
+      return
+    }
+    const threshold = breakdown.autoCompactThreshold
+    const isKnown = breakdown.isAutoCompactEnabled && typeof threshold === 'number' && threshold > 0
+    await update($, compact, () => (isKnown ? { threshold } : null))
+  } catch {
+    // Keep the old value. The next reading tries again.
+  }
 }
 
 // On OpenRouter the engine does not know the prices, so the mod prices the tokens itself.
@@ -335,10 +355,14 @@ export function line(
   windows: readonly Limit[],
   columns: number,
   total?: Cost,
+  threshold?: number,
 ): Part[] {
   const parts: Part[] = []
   const now = list[list.length - 1]
-  const color = now === undefined ? THEME.dim : forecastFor(now.percent).color
+  // With an auto-compact point the percent is of that point. Else it is of the full window.
+  const scale = threshold !== undefined && threshold > 0 ? threshold : undefined
+  const percent = now === undefined ? 0 : scale === undefined ? now.percent : Math.round((now.tokens / scale) * 100)
+  const color = now === undefined ? THEME.dim : forecastFor(percent).color
 
   if (total !== undefined) {
     parts.push({ text: `${total.isEstimate ? '≈' : ''}${money(total.usd)}`, color: THEME.accent, isBold: true })
@@ -351,10 +375,10 @@ export function line(
     if (parts.length > 0) {
       parts.push({ text: '  │  ', color: THEME.dim })
     }
-    const forecast = forecastFor(now.percent)
+    const forecast = forecastFor(percent)
     parts.push({ text: `${forecast.icon}  ${forecast.word}`, color, isBold: true })
-    parts.push({ text: `  ${now.percent}% of context`, color: THEME.fg })
-    parts.push({ text: `  ${short(now.tokens)} / ${short(now.window)}`, color: THEME.dim })
+    parts.push({ text: `  ${percent}% ${scale === undefined ? 'of context' : 'to compact'}`, color: THEME.fg })
+    parts.push({ text: `  ${short(now.tokens)} / ${short(scale ?? now.window)}`, color: THEME.dim })
   }
 
   for (const limit of sortLimits(windows)) {

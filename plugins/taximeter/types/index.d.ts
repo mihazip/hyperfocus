@@ -1,5 +1,8 @@
 export type Reading = { tokens: number; window: number; percent: number }
 
+// The token count where auto-compact runs.
+export type Compact = { threshold: number }
+
 export type Limit = { kind: string; percentUsed: number; resetsAt?: string }
 
 // A money total in US dollars. `hasUnknown` is set when part of it has no known price.
@@ -39,6 +42,8 @@ declare module 'claude-code' {
       spent: Spent
       // Steps that came before the price table. They get a price when the table arrives.
       pending: StepUsage[]
+      // The auto-compact point of the session in tokens. Null when auto-compact is off or unknown.
+      compact: Compact | null
     }
   }
 }
