@@ -51,13 +51,36 @@ geckodriver into `~/.ghostfox/bin`.
 
 ## Give logins to a session
 
-Type the command yourself. Claude cannot run it (`disable-model-invocation`).
+Only you can give logins. Claude cannot do it: the command has
+`disable-model-invocation`, and the inline word below works only in a prompt that
+you send. There are two ways.
+
+**1. The command.** It replaces the grant of the session.
 
 ```
 /ghostfox:logins github.com dash.cloudflare.com
+/ghostfox:logins github.com open my repos and list the newest issues
 /ghostfox:logins            # show the logins of this session
 /ghostfox:logins off        # remove them
 ```
+
+The domains come first. The first word that is not a domain or a URL starts your
+request. Claude does your request after it reports the grant, and may browse for it.
+The shell never reads your text: the command passes it to ghostfox on stdin, so
+`&&`, quotes and `$(...)` are plain text.
+
+**2. The inline word.** Write `login:<domain>` anywhere in a normal prompt. It
+**adds** the site to the grant (it does not replace it).
+
+```
+check login:github.com for new issues
+open login:https://cloud.oracle.com/compute/instances and login:dash.cloudflare.com
+```
+
+The word becomes the bare domain before Claude reads the prompt
+(`check github.com for new issues`). ghostfox adds one line: `[ghostfox: the user
+granted logins for github.com]`. The word does nothing inside backticks or a code
+fence, and a word with no valid domain stays as it is.
 
 The command answers in plain words, for example: "This Claude Code session can
 use your Firefox logins for github.com and dash.cloudflare.com (with
@@ -65,13 +88,14 @@ subdomains). Every other site opens logged out."
 
 - The grant belongs to one Claude Code process (`$CLAUDE_PID`), and is stored in
   `~/.ghostfox/grants/<pid>.txt`. Other sessions do not get it.
-- A new list replaces the old list. If the agent browser is open, it restarts at
-  the next browser call, and its open pages close.
+- If the agent browser is open, it restarts at the next browser call, and its
+  open pages close.
 - The grant ends when the Claude Code session ends. An MCP restart (for example
   `/reload-plugins`) also clears it. Then type the command again.
-- Subdomains count. You can paste a URL: `https://www.github.com/x` becomes
-  `github.com`. A site that signs in through another domain, such as Google,
-  needs that domain too.
+- A granted domain covers its subdomains (`oracle.com` covers
+  `cloud.oracle.com`), but not its parent. The scheme, `www.`, path and query
+  are dropped: `https://www.github.com/x` becomes `github.com`. A site that
+  signs in through another domain, such as Google, needs that domain too.
 - The grant limits which logins the agent has, not where it can browse.
 - If the grant cannot be applied, Firefox does not start and the tool call
   returns an error. The usual cause is an old Firefox process that holds the

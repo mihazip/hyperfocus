@@ -6,7 +6,9 @@
 // grant, the agent browser has no logins. Your main profile is only ever read.
 //
 //   node ghostfox.mjs [extra firefox-devtools-mcp args]   run as an MCP server (stdio)
-//   node ghostfox.mjs grant [sites... | off]              set or show the grant of $CLAUDE_PID
+//   node ghostfox.mjs grant [--add] [--stdin] [sites... | off] [text]
+//                                                          set or show the grant of $CLAUDE_PID;
+//                                                          --stdin reads the words from stdin, so no shell sees them
 //   node ghostfox.mjs sync                                 one sync into a free slot, for testing
 
 import { spawn, spawnSync } from 'node:child_process'
@@ -15,6 +17,7 @@ import { homedir, tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
 import { delimiter, isAbsolute, join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { parseSites, splitGrant } from '../lib/sites.mjs'
 
 const MCP_PACKAGE = '@mozilla/firefox-devtools-mcp'
 const MCP_VERSION = '0.10.7'
@@ -128,22 +131,6 @@ function prepareSlot(dir) {
 
 // ---------- sync ----------
 
-// Accepts what people paste: "GitHub.com", "https://www.github.com/x", "*.github.com"
-function parseSites(text) {
-  return text
-    .replace(/#.*$/gm, '')
-    .split(/[\s,]+/)
-    .map((s) =>
-      s
-        .toLowerCase()
-        .replace(/^[a-z]+:\/\//, '')
-        .split(/[/?#:]/)[0]
-        .replace(/^\*?\./, '')
-        .replace(/^www\./, ''),
-    )
-    .filter(Boolean)
-}
-
 // ---------- grants ----------
 
 // A grant belongs to one Claude Code process. The MCP server is its direct child (process.ppid),
@@ -184,9 +171,9 @@ function describe(sites) {
   return `This Claude Code session can use your Firefox logins for ${siteList(sites)} (with subdomains). Every other site opens logged out.`
 }
 
-const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/
-
-// node ghostfox.mjs grant [sites... | off]: the /ghostfox:logins skill runs it in the user's turn
+// node ghostfox.mjs grant [--add] [--stdin] [sites... | off] [text]: the /ghostfox:logins skill runs it
+// in the user's turn. The sites are the leading words that are domains or URLs; the rest is the user's
+// request and is only printed. --add keeps the sites that the grant has. --stdin reads the words from stdin.
 function grant(args) {
   const pid = ownerPid(process.env.CLAUDE_PID)
   if (!pid) {
@@ -194,23 +181,23 @@ function grant(args) {
     process.exit(1)
   }
   pruneGrants(pid)
-  const sites = parseSites(args.join(' '))
-  if (sites.length === 1 && ['off', 'none', 'clear'].includes(sites[0])) {
+  const add = args.includes('--add')
+  const words = args.filter((a) => a !== '--add' && a !== '--stdin')
+  const text = args.includes('--stdin') ? readFileSync(0, 'utf8') : words.join(' ')
+  const { off, sites, rest } = splitGrant(text)
+  if (off) {
     rmSync(grantFile(pid), { force: true })
   } else if (sites.length) {
-    const bad = sites.filter((s) => !DOMAIN.test(s))
-    if (bad.length) {
-      console.log(`ghostfox: not a domain: ${bad.join(', ')}. Nothing changed. Example: /ghostfox:logins github.com dash.cloudflare.com`)
-      process.exit(1)
-    }
+    const next = add ? [...(readGrant(pid) ?? []), ...sites] : sites
     mkdirSync(GRANTS, { recursive: true })
-    writeFileSync(grantFile(pid), `${[...new Set(sites)].join('\n')}\n`)
+    writeFileSync(grantFile(pid), `${[...new Set(next)].join('\n')}\n`)
   }
   const now = readSites(pid)
   const lines = [`ghostfox: ${describe(now)}`]
   if (!existsSync(grantFile(pid)) && now.length) lines.push('These sites come from GHOSTFOX_SITES. A /ghostfox:logins list replaces them for this session.')
-  if (sites.length) lines.push('If the agent browser is open, it restarts with the new logins at the next browser call, and its open pages close.')
+  if (off || sites.length) lines.push('If the agent browser is open, it restarts with the new logins at the next browser call, and its open pages close.')
   if (existsSync(grantFile(pid))) lines.push('The grant ends when this Claude Code session ends. To remove it now: /ghostfox:logins off')
+  if (rest) lines.push(`Request: ${rest}`)
   console.log(lines.join('\n'))
 }
 
