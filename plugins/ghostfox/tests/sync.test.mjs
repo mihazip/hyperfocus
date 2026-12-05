@@ -127,13 +127,13 @@ test('off removes the grant and the logins', () => {
   assert.deepEqual(origins(f.slot), [])
 })
 
-test('a grant that is not a domain changes nothing', () => {
+test('a grant stops at the first word that is not a domain', () => {
   const f = fixture()
   grant(f, 'github.com')
-  const g = grant(f, 'bank.example', 'com')
-  assert.equal(g.status, 1)
-  assert.match(g.stdout, /not a domain: com/)
-  assert.equal(readFileSync(join(f.home, 'grants', `${OWNER}.txt`), 'utf8'), 'github.com\n')
+  const g = grant(f, 'bank.example', 'com', 'and', 'more.example')
+  assert.equal(g.status, 0)
+  assert.match(g.stdout, /Request: com and more.example/)
+  assert.equal(readFileSync(join(f.home, 'grants', `${OWNER}.txt`), 'utf8'), 'bank.example\n')
 })
 
 test('a grant needs a Claude Code process', () => {
