@@ -17,7 +17,7 @@ import { homedir, tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
 import { delimiter, isAbsolute, join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { parseSites, splitGrant } from '../lib/sites.mjs'
+import { ALL, parseSites, splitGrant } from '../lib/sites.mjs'
 
 const MCP_PACKAGE = '@mozilla/firefox-devtools-mcp'
 const MCP_VERSION = '0.10.7'
@@ -167,8 +167,9 @@ function siteList(sites) {
 }
 
 function describe(sites) {
-  if (!sites.length) return 'This Claude Code session has no Firefox logins. Every site opens logged out.'
-  return `This Claude Code session can use your Firefox logins for ${siteList(sites)} (with subdomains). Every other site opens logged out.`
+  if (!sites.length) return 'This Claude Code session has no Firefox logins.'
+  if (sites.includes(ALL)) return 'This Claude Code session can use all your Firefox logins.'
+  return `This Claude Code session can use your Firefox logins for ${siteList(sites)} (with subdomains).`
 }
 
 // node ghostfox.mjs grant [--add] [--stdin] [sites... | off] [text]: the /ghostfox:logins skill runs it
@@ -188,20 +189,21 @@ function grant(args) {
   if (off) {
     rmSync(grantFile(pid), { force: true })
   } else if (sites.length) {
-    const next = add ? [...(readGrant(pid) ?? []), ...sites] : sites
+    const next = [...new Set(add ? [...(readGrant(pid) ?? []), ...sites] : sites)]
     mkdirSync(GRANTS, { recursive: true })
-    writeFileSync(grantFile(pid), `${[...new Set(next)].join('\n')}\n`)
+    writeFileSync(grantFile(pid), `${(next.includes(ALL) ? [ALL] : next).join('\n')}\n`)
   }
   const now = readSites(pid)
   const lines = [`ghostfox: ${describe(now)}`]
-  if (!existsSync(grantFile(pid)) && now.length) lines.push('These sites come from GHOSTFOX_SITES. A /ghostfox:logins list replaces them for this session.')
-  if (off || sites.length) lines.push('If the agent browser is open, it restarts with the new logins at the next browser call, and its open pages close.')
-  if (existsSync(grantFile(pid))) lines.push('The grant ends when this Claude Code session ends. To remove it now: /ghostfox:logins off')
+  if (!existsSync(grantFile(pid)) && now.length) lines.push('These logins come from GHOSTFOX_SITES. A /ghostfox:logins grant replaces them.')
+  if (off || sites.length) lines.push('An open agent browser restarts at the next browser call.')
+  if (existsSync(grantFile(pid))) lines.push('The grant ends with this session. To remove it now: /ghostfox:logins off')
   if (rest) lines.push(`Request: ${rest}`)
   console.log(lines.join('\n'))
 }
 
 function matchesSite(host, sites) {
+  if (sites.includes(ALL)) return true
   host = host.replace(/^\./, '').toLowerCase()
   return sites.some((s) => host === s || host.endsWith(`.${s}`))
 }
@@ -435,8 +437,7 @@ function parse(line) {
 }
 
 // Starts firefox-devtools-mcp and relays its stdout, except replies to requests ghostfox sent itself.
-// A note set for a call id is added to that call's result as one more text item.
-function startMcp(entry, slot, notes) {
+function startMcp(entry, slot) {
   const env = { ...process.env, PATH: `${join(HOME, 'bin')}${delimiter}${process.env.PATH}` }
   const child = spawn(process.execPath, [entry, ...mcpArgs(slot)], { stdio: ['pipe', 'pipe', 'inherit'], env })
   const own = new Map()
@@ -446,12 +447,6 @@ function startMcp(entry, slot, notes) {
     if (waiter) {
       own.delete(msg.id)
       return waiter(msg)
-    }
-    const note = msg?.id !== undefined && notes.get(msg.id)
-    if (note && Array.isArray(msg.result?.content)) {
-      notes.delete(msg.id)
-      msg.result.content.push({ type: 'text', text: note })
-      return process.stdout.write(`${JSON.stringify(msg)}\n`)
     }
     process.stdout.write(`${line}\n`)
   })
@@ -464,13 +459,6 @@ function startMcp(entry, slot, notes) {
   return { child, send, request }
 }
 
-// Tells the agent, at each Firefox launch, which logins it has, so it can tell the user
-function loginNote(sites) {
-  const ask = 'Only the user can change this, with /ghostfox:logins <domains>. Do not change it yourself.'
-  if (!sites.length) return `ghostfox: this browser has no logins, so every site is logged out. If a task needs a login, ask the user to run /ghostfox:logins <domain>. Do not change this yourself.`
-  return `ghostfox: this browser has the user's logins for ${siteList(sites)} only (with subdomains). Every other site is logged out. ${ask}`
-}
-
 async function serve() {
   const owner = ownerPid(process.ppid)
   // A new MCP server starts without a grant: an old file with this pid is from a dead process,
@@ -480,7 +468,6 @@ async function serve() {
   const entry = mcpEntry()
   // Most sessions never browse. The MCP answers initialize and tools/list without a profile, so a
   // slot is claimed only at the first tool call, and the MCP is restarted on it then.
-  const notes = new Map()
   let mcp
   let slot = null
   let initParams
@@ -497,7 +484,7 @@ async function serve() {
       process.exit(code ?? 0)
     })
   }
-  use(startMcp(entry, null, notes))
+  use(startMcp(entry, null))
   const stop = () => mcp.child.kill()
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
@@ -506,7 +493,7 @@ async function serve() {
     slot = claimSlot()
     log(`agent profile ${slot}`)
     const old = mcp
-    use(startMcp(entry, slot, notes))
+    use(startMcp(entry, slot))
     old.child.stdin.end()
     // the new MCP starts while the logins are copied; Firefox itself launches at the forwarded call
     const [init, copied] = await Promise.allSettled([mcp.request('ghostfox-init', 'initialize', initParams), sync(slot, sites)])
@@ -533,7 +520,6 @@ async function serve() {
         else await attach(sites)
         synced = true
         syncedSites = sites.join(',')
-        notes.set(msg.id, loginNote(sites))
       } catch (e) {
         // the call is not forwarded, so Firefox stays down and the next call tries again
         const result = { content: [{ type: 'text', text: `ghostfox: ${e.message}` }], isError: true }

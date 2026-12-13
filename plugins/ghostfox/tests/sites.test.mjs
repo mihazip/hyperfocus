@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { loginTokens, siteOf, splitGrant } from '../lib/sites.mjs'
+import { loginTokens, parseSites, siteOf, splitGrant } from '../lib/sites.mjs'
 
 const BIN = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'ghostfox.mjs')
 const scratch = mkdtempSync(join(tmpdir(), 'ghostfox-sites-'))
@@ -26,6 +26,15 @@ test('splitGrant: domains lead, free text follows', () => {
   assert.deepEqual(r.sites, ['cloud.oracle.com', 'github.com'])
   assert.equal(r.off, false)
   assert.equal(r.rest, '&& also make the disk "larger" │ $(whoami)')
+})
+
+test('all and * mean every site, with or without a request', () => {
+  assert.deepEqual(splitGrant('all'), { off: false, sites: ['*'], rest: '' })
+  assert.deepEqual(splitGrant('*'), { off: false, sites: ['*'], rest: '' })
+  assert.deepEqual(splitGrant('ALL open github.com now'), { off: false, sites: ['*'], rest: 'open github.com now' })
+  assert.deepEqual(splitGrant('* check my mail'), { off: false, sites: ['*'], rest: 'check my mail' })
+  assert.deepEqual(parseSites('all'), ['*'])
+  assert.deepEqual(parseSites('*'), ['*'])
 })
 
 test('splitGrant: a domain after the text is text', () => {
@@ -98,4 +107,11 @@ test('grant: text only shows the grant, --add unions, off removes', () => {
   assert.equal(readFileSync(first.file, 'utf8'), 'd.com\n')
   grant(['--stdin'], 'off', home)
   assert.ok(!existsSync(first.file))
+})
+
+test('grant all writes one * entry, also with --add', () => {
+  const home = join(scratch, 'c')
+  const r = grant(['--stdin'], 'a.com', home)
+  grant(['--add', 'all'], '', home)
+  assert.equal(readFileSync(r.file, 'utf8'), '*\n')
 })

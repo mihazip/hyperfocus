@@ -44,8 +44,6 @@ geckodriver into `~/.ghostfox/bin`.
     copied.
 - Before each sync, ghostfox removes the cookies and site storage of all other
   sites from the agent profile. This includes logins that the agent made itself.
-- The first result after each launch tells Claude in plain words which logins
-  the browser has, so Claude can tell you.
 - Calling `close_firefox_session` and then any other tool relaunches Firefox
   with fresh logins.
 
@@ -60,6 +58,7 @@ you send. There are two ways.
 ```
 /ghostfox:logins github.com dash.cloudflare.com
 /ghostfox:logins github.com open my repos and list the newest issues
+/ghostfox:logins all        # all logins of your Firefox profile (also: *)
 /ghostfox:logins            # show the logins of this session
 /ghostfox:logins off        # remove them
 ```
@@ -82,9 +81,12 @@ The word becomes the bare domain before Claude reads the prompt
 granted logins for github.com]`. The word does nothing inside backticks or a code
 fence, and a word with no valid domain stays as it is.
 
-The command answers in plain words, for example: "This Claude Code session can
-use your Firefox logins for github.com and dash.cloudflare.com (with
-subdomains). Every other site opens logged out."
+The command answers in one short sentence, for example: "This Claude Code
+session can use your Firefox logins for github.com and dash.cloudflare.com
+(with subdomains)."
+
+`all` (or `*`) gives the session every cookie and localStorage origin of your
+main profile. Use it only when you trust the task.
 
 - The grant belongs to one Claude Code process (`$CLAUDE_PID`), and is stored in
   `~/.ghostfox/grants/<pid>.txt`. Other sessions do not get it.
@@ -105,7 +107,7 @@ subdomains). Every other site opens logged out."
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `GHOSTFOX_SITES` | not set | Comma list of domains that every session gets without `/ghostfox:logins`, for example for `claude -p`. A grant replaces it. A change needs a restart. |
+| `GHOSTFOX_SITES` | not set | Comma list of domains that every session gets without `/ghostfox:logins`, for example for `claude -p`. `*` or `all` gives all logins. A grant replaces it. A change needs a restart. |
 | `GHOSTFOX_SOURCE_PROFILE` | from `profiles.ini` | Path of the Firefox profile to copy from. |
 | `GHOSTFOX_HEADLESS` | `1` | `0` shows the agent's Firefox window, for debugging. |
 | `GHOSTFOX_FIREFOX` | auto-detected | Path to `firefox.exe` / `firefox`. |

@@ -85,7 +85,7 @@ test('a grant lists several sites in plain words', () => {
   const f = fixture()
   const g = grant(f, 'github.com,', 'bank.example', 'dash.cloudflare.com')
   assert.match(g.stdout, /for github\.com, bank\.example and dash\.cloudflare\.com \(with subdomains\)/)
-  assert.match(g.stdout, /ends when this Claude Code session ends/)
+  assert.match(g.stdout, /ends with this session/)
 })
 
 test('a grant without sites shows the current grant and changes nothing', () => {
@@ -166,6 +166,19 @@ test('GHOSTFOX_SITES gives logins without a grant, and a grant replaces it', () 
   grant(f, 'github.com')
   assert.equal(sync(f, { GHOSTFOX_SITES: 'bank.example' }).status, 0)
   assert.deepEqual(cookieHosts(f.slot), ['.github.com', 'api.github.com'])
+})
+
+test('all copies every cookie and origin, from a grant or GHOSTFOX_SITES', () => {
+  const f = fixture()
+  grant(f, 'all')
+  assert.equal(sync(f).status, 0)
+  assert.deepEqual(cookieHosts(f.slot), ['.bank.example', '.github.com', 'api.github.com', 'notgithub.com'])
+  assert.deepEqual(origins(f.slot), ['https+++bank.example', 'https+++github.com'])
+  const g = grant(f, '*')
+  assert.match(g.stdout, /can use all your Firefox logins\./)
+  const h = fixture()
+  assert.equal(sync(h, { GHOSTFOX_SITES: '*' }).status, 0)
+  assert.equal(cookieHosts(h.slot).length, 4)
 })
 
 test('the grant applies when the main profile is missing', () => {
