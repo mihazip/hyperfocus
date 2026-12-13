@@ -1,5 +1,8 @@
 // Pure helpers for the login grant. No side effects, so tests and the hook can import them.
 
+// "*" in a site list means every site (the whole Firefox profile)
+export const ALL = '*'
+
 // Accepts what people paste: "GitHub.com", "https://www.github.com/x", "*.github.com"
 export function parseSites(text) {
   return text
@@ -13,6 +16,7 @@ export function parseSites(text) {
         .replace(/^\*?\./, '')
         .replace(/^www\./, ''),
     )
+    .map((s) => (s === 'all' ? ALL : s))
     .filter(Boolean)
 }
 
@@ -27,8 +31,12 @@ export function siteOf(token) {
 // "github.com https://www.x.com/a?b=1 and more text" -> sites and the text that is left.
 // Domains are the leading tokens. The first token that is not a domain starts the text.
 // "off", "none" or "clear" as the first token means: remove the grant.
+// "all" or "*" as the first token means: every site.
 export function splitGrant(text) {
   const tokens = text.trim().split(/[\s,]+/).filter(Boolean)
+  if (tokens.length && ['all', ALL].includes(tokens[0].toLowerCase())) {
+    return { off: false, sites: [ALL], rest: text.trim().replace(/^[\s,]*\S+/, '').replace(/^[\s,]+/, '') }
+  }
   if (tokens.length && ['off', 'none', 'clear'].includes(tokens[0].toLowerCase())) {
     return { off: true, sites: [], rest: tokens.slice(1).join(' ') }
   }
