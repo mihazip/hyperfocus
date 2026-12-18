@@ -20,16 +20,16 @@ const FETCH_TIMEOUT_MS = 15_000
 const PENDING_MAX = 200
 const HISTORY = 12
 const BARS = '▁▂▃▄▅▆▇█'
-// Windows Terminal 'Ubuntu' scheme, the same as the other hyperfocus mods; change here for another palette.
+// Claude Code theme keys, not hex: they follow the person's light or dark theme.
 const THEME = {
-  fg: '#EEEEEC',
-  dim: '#D0CFCC',
-  accent: '#E9AD0C',
-  info: '#33C7DE',
-  blue: '#2A7BDE',
-  magenta: '#C061CB',
-  red: '#F66151',
-  green: '#26A269',
+  fg: 'text',
+  dim: 'subtle',
+  accent: 'warning',
+  info: 'suggestion',
+  blue: 'permission',
+  magenta: 'merged',
+  red: 'error',
+  green: 'success',
 } as const
 // Forecast bands, by percent of the context window used. The icons are single-width text symbols, not emoji.
 const FORECAST = [
