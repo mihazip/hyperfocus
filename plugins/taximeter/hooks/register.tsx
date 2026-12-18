@@ -23,9 +23,9 @@ const BARS = '▁▂▃▄▅▆▇█'
 // Claude Code theme keys, not hex: they follow the person's light or dark theme.
 const THEME = {
   fg: 'text',
-  dim: 'subtle',
+  dim: 'inactive',
   accent: 'warning',
-  info: 'suggestion',
+  info: 'planMode',
   blue: 'permission',
   magenta: 'merged',
   red: 'error',
